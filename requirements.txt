@@ -14,3 +14,9 @@ torchvision
 torch
 accelerate
 transformers
+
+mne
+mne-bids
+scipy
+joblib
+langchain-google-genai

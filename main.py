@@ -5,6 +5,7 @@ import os
 import datetime
 import json
 
+import numpy as np
 import hydra
 import hydra.utils
 from omegaconf import DictConfig
@@ -13,10 +14,12 @@ import util
 from chess_position import load_chess_data
 from image_sample import load_image_data
 from text_sample import load_text_data
+from eeg_sample import EEGSample
 
 from domain.chess import Chess
 from domain.image_classification import ImageClassification
 from domain.text_classification import TextClassification
+from domain.eeg import EEGClassification
 
 
 logging.basicConfig(
@@ -44,6 +47,41 @@ def split_dataset(positions, val_ratio=0.2, eval_ratio=0.1, random_state=42):
     )
 
     return train_pos, val_pos, eval_pos
+
+
+def load_epochs(path):
+    """Load the epochs cached by run_pipeline.py (a .npz file)."""
+    d = np.load(path, allow_pickle=False)
+    signals = d["signals"]  # the EEG data
+    targets = d["targets"]  # 0 or 1 labels (healthy or Parkinson's) for each epoch
+    subject_ids = d["subject_ids"]  # which patient each epoch came from
+    sfreq = float(d["sfreq"])   # the sampling rate (250Hz), converted to a plain float
+    names = [str(c) for c in d["channel_names"]]    # the electrode names, converted to a list of strings
+
+    samples = []
+    for i in range(len(targets)):
+        sample = EEGSample(
+            signals[i],
+            sfreq,
+            names,
+            int(targets[i]),
+            {"subject_id": str(subject_ids[i]), "dataset": "ds008768"},
+        )
+        samples.append(sample)
+    return samples
+
+ 
+def split_dataset_by_subject(samples, val_ratio=0.2, eval_ratio=0.1, random_state=42):
+    """Like split_dataset, but all epochs of a subject stay in the same split."""
+    subjects = sorted({s.subject_id for s in samples})
+    random.Random(random_state).shuffle(subjects)
+    n_val = max(1, round(len(subjects) * val_ratio))
+    n_eval = max(1, round(len(subjects) * eval_ratio))
+    val_s, eval_s = set(subjects[:n_val]), set(subjects[n_val:n_val + n_eval])
+    train = [s for s in samples if s.subject_id not in val_s | eval_s]
+    val = [s for s in samples if s.subject_id in val_s]
+    ev = [s for s in samples if s.subject_id in eval_s]
+    return train, val, ev
 
 
 @hydra.main(version_base=None, config_path="config", config_name="train")
@@ -93,6 +131,12 @@ def main(cfg: DictConfig):
             all_samples = random.sample(all_samples, cfg.max_size)
             random.shuffle(all_samples)
 
+    elif domain_name == "eeg":
+        logger.info(f"Loading EEG epochs from {cfg.dataset}")
+        domain = EEGClassification()
+        domain.set_class_descriptions(["Control (healthy)", "Parkinson's disease"])
+        all_samples = load_epochs(cfg.dataset)
+
     else:
         raise ValueError(f"Unknown domain: {domain_name}")
 
@@ -100,7 +144,12 @@ def main(cfg: DictConfig):
         logger.error("No samples loaded from dataset.")
         return
 
-    training_samples, validation_samples, evaluation_samples = split_dataset(
+    if domain_name == "eeg":
+        split_fn = split_dataset_by_subject
+    else:
+        split_fn = split_dataset
+
+    training_samples, validation_samples, evaluation_samples = split_fn(
         all_samples,
         val_ratio=cfg.val_ratio,
         eval_ratio=cfg.eval_ratio,

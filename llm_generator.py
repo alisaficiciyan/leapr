@@ -3,6 +3,7 @@ from functools import cache
 
 from langchain_anthropic import ChatAnthropic
 from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,8 @@ def load_llm(model: str):
         model_class_ = ChatOpenAI
     elif provider == 'anthropic':
         model_class_ = ChatAnthropic
+    elif provider == 'google':
+        model_class_ = ChatGoogleGenerativeAI
     else:
         raise ValueError(f'No handler for provider {provider}')
 
@@ -43,6 +46,15 @@ def generate_features(
         response = llm.invoke([('user', prompt)])
 
         content = response.content
+        if isinstance(content, list):  # when reply is a list
+            text_pieces = []
+            for part in content:
+                if isinstance(part, dict):
+                    if part.get("type") == "text":
+                        text_pieces.append(part["text"]) 
+                else:
+                    text_pieces.append(str(part))
+            content = "".join(text_pieces)
 
         print('Raw response:')
         print('###' * 20)

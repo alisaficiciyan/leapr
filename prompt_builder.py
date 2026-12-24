@@ -191,3 +191,24 @@ def format_examples(samples: List, batch_size: int, domain: str = "chess") -> st
             )
 
     return "\n\n".join(formatted_examples)
+
+
+def format_eeg_api_description() -> str:
+    """Format the EEG signal-processing API description for the prompt."""
+    return """
+# EEG Processing API Documentation
+
+Features receive one EEG epoch as a numpy array `signal` of shape (n_channels, n_timepoints), in volts-scale floats. Epochs are band-pass filtered 0.5-45 Hz and resampled to 250 Hz, so the sampling rate is fs = 250.0 (assume this unless stated otherwise).
+
+## Available modules
+- np / numpy
+- scipy_signal (scipy.signal): welch, periodogram, butter, sosfiltfilt, hilbert, coherence, find_peaks
+- math, random
+
+## Useful patterns
+- Per-channel Welch PSD: f, p = scipy_signal.welch(signal, fs=250.0, nperseg=256, axis=-1)  # p shape (n_channels, n_freqs)
+- Band power: p[:, (f >= 8) & (f < 13)].sum(axis=-1)  (alpha); delta 0.5-4, theta 4-8, beta 13-30, gamma 30-45
+- Hjorth: activity = var(x); mobility = sqrt(var(dx)/var(x)); complexity = mobility(dx)/mobility(x)
+- Inter-channel correlation: np.corrcoef(signal)
+- Always guard against zero variance / NaN, and return float(...)
+"""

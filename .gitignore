@@ -1,2 +1,10 @@
+.DS_Store
+.venv/
+.eval_cache/
+__pycache__/
+*.npz
+*.log
+*.bak
+openneuro/
+outputs/
 *.pyc
-__pycache__

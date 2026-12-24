@@ -124,6 +124,13 @@ def prepare_supervised_data(
         data_points = [s.text for s in samples]
         targets = [s.target for s in samples]
 
+    elif domain_name == "eeg":
+        from domain.eeg import EEGClassification
+
+        domain = EEGClassification()
+        data_points = [s.signal for s in samples]
+        targets = [s.target for s in samples]
+
     else:
         from domain.chess import Chess
 
